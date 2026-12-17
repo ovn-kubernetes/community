@@ -140,7 +140,8 @@ The main isolation boundaries are:
   specified by Kubernetes NetworkPolicy, AdminNetworkPolicy and
   BaselineAdminNetworkPolicy, and MultiNetworkPolicy on secondary networks.
 - **Tenant isolation:** workloads on different User Defined Networks cannot
-  reach each other unless connected explicitly (for example with
+  reach each other unless an administrator relaxes this explicitly (see
+  [Security relevant](#security-relevant) settings and
   ClusterNetworkConnect).
 - **Anti-spoofing:** a workload cannot send traffic with a MAC or IP address
   that was not assigned to it.
@@ -219,6 +220,10 @@ modeling.
 | **IPsec** (`enableIpsec`) | Disabled | Encrypts traffic between nodes. Requires the privileged `ovn-ipsec` DaemonSet. |
 | **Metrics and profiling endpoints** | pprof enabled, served on the node IP | The metrics ports (9410 on nodes, 9411 on the cluster manager) serve Prometheus metrics and Go `pprof` profiles over plain HTTP unless TLS is configured (`--node-server-cert`, `--node-server-privkey`). Operators should restrict access to these ports, or bind them to a specific address with `global.metricsIp`. |
 | **TLS settings** | TLS 1.2 minimum | The identity webhook and metrics servers accept `--tls-min-version` and `--tls-cipher-suites`. |
+| **Isolation between advertised networks** (`advertisedUDNIsolationMode`) | `strict` | User Defined Networks advertised over BGP stay isolated from each other. `loose` allows traffic between them when the provider network routes it back into the cluster. |
+| **Default-network access to primary UDN pods** (`k8s.ovn.org/open-default-ports`) | Not set | Pods on a primary User Defined Network do not accept default-network traffic. This pod annotation opens specific ports, for example for health probes. |
+| **Port security without IPAM** | MAC only | On a secondary network defined without subnets, OVN-Kubernetes does not manage pod IPs, so only MAC spoofing is prevented. |
+| **ICMP and NetworkPolicy** (`allowICMPNetworkPolicy`) | Disabled | ICMP is subject to NetworkPolicy like any other traffic. When enabled, ICMP and ICMPv6 bypass default-deny rules. |
 | **EgressIP health check TLS** (`enableSsl`) | Disabled | The gRPC health check between the cluster manager and nodes is plaintext unless enabled. Certificates are provisioned by the administrator. |
 | **IPv6 forwarding on older kernels** (`disable-forwarding`) | Disabled | On kernels without per-interface IPv6 forwarding, global IPv6 forwarding is needed. This option blocks forwarding on other interfaces with ip6tables. |
 | **Node certificate lifetime** (`cert-duration`) | 10 minutes | Short-lived node credentials limit exposure if a certificate is stolen. |

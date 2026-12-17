@@ -1176,8 +1176,47 @@ self-assessment template, is in
 
 ##### How do you recommend users alter security defaults in order to "loosen" the security of the project? Please link to any documentation the project has written concerning these use cases.
 
-TBD (@npinaeva) — Documentation for security hardening and
-relaxation guidance is an area for improvement.
+OVN-Kubernetes ships with the stricter setting as the default for
+each of the options below. Relaxing one is an explicit configuration
+change, and the project recommends it only for the use case named.
+
+- **Node identity:** Enabled by default. Disabling it
+  (`enableOvnKubeIdentity: false`) makes every `ovnkube-node` use a
+  shared service account, so one compromised node can modify the
+  objects of other nodes. Recommended only for development clusters.
+  See [Node Identity][ni-doc].
+- **Isolation between advertised networks:** User defined networks
+  advertised over BGP stay isolated from each other by default
+  (`advertisedUDNIsolationMode: strict`). `loose` allows traffic
+  between them when the provider network routes it back into the
+  cluster, for environments where that routing is controlled outside
+  the cluster. See [Route Advertisements][ra-doc].
+- **Reaching a primary UDN pod from the default network:** Pods on a
+  primary user defined network do not accept default-network traffic.
+  The pod annotation `k8s.ovn.org/open-default-ports` opens specific
+  ports, for example for health probes. See
+  [User Defined Networks][udn-doc].
+- **Connecting isolated networks:** User defined networks are isolated
+  from each other. A cluster administrator can connect selected
+  networks with a `ClusterNetworkConnect` object, for full pod-to-pod
+  access or for services only. See
+  [ClusterNetworkConnect][cnc-doc].
+- **Port security without IPAM:** OVN port security prevents MAC and
+  IP spoofing. On a secondary network defined without subnets,
+  OVN-Kubernetes does not manage pod IPs, so only MAC spoofing is
+  prevented. See [Multi-homing][mh-doc].
+- **ICMP and NetworkPolicy:** By default ICMP is subject to
+  NetworkPolicy like any other traffic. `allowICMPNetworkPolicy: true`
+  lets ICMP and ICMPv6 bypass default-deny rules, for clusters that
+  rely on ICMP for path MTU discovery or diagnostics.
+- **TLS settings:** The metrics server and the identity webhook
+  default to TLS 1.2 as the minimum version. `--tls-min-version` and
+  `--tls-cipher-suites` can lower it for clients that need it.
+
+Each option is documented where it belongs: the feature-specific
+ones in their feature pages linked above, and the ICMP and TLS
+options in the [Helm chart values][helm-values] and the command-line
+help of the components.
 
 #### Security Hygiene
 
