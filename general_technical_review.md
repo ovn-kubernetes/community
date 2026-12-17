@@ -2155,13 +2155,28 @@ the module graph.
 
 ##### How is the project executing access control?
 
-- **Kubernetes RBAC:** Dedicated service accounts and ClusterRoles
-  with minimal permissions for each OVN-Kubernetes component.
-- **Node Identity:** Per-node client certificates with validating
-  admission webhook restricting write access to node-local
-  resources. See [Node Identity][ni-doc].
-- **OVN port security:** Anti-spoofing rules (MAC and IP) enabled
-  by default on all OVN logical switch ports.
+Access control within a running cluster (Kubernetes RBAC, node
+identity) is described under
+[Identity and Access Management](#describe-how-the-project-implements-identity-and-access-management).
+Access to the code base is controlled as follows:
+
+- **Two-factor authentication:** Required for every member of the
+  `ovn-kubernetes` GitHub organization.
+- **Branch protection:** `master` and all `release-*` branches are
+  protected:
+  - changes land through pull requests that need at least one
+    approval, including a review from a Code Owner of the files
+    changed. Approvals are dismissed when new commits are pushed;
+  - the `DCO` and `Build-PR` status checks must pass before merging;
+  - pushing to these branches, and creating branches that match
+    them, is limited to the project administrators and the project's
+    merge bot, which is a GitHub App.
+- **Tiered write access:** The [Governance][gov] document defines
+  Members, Area Maintainers (scoped to their area by `CODEOWNERS`)
+  and Maintainers, each backed by a GitHub team.
+- **Automation:** Merging and reviewer assignment run through a
+  GitHub App with its own credentials rather than a personal access
+  token.
 
 #### Cloud Native Threat Modeling
 

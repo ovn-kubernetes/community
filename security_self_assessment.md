@@ -302,9 +302,17 @@ configured and used within the organization's infrastructure.
   image: an SBOM in SPDX format, and SLSA provenance that records the source
   commit and the workflow run that built the image. The attestations are not
   cryptographically signed yet.
-- **Repository access:** branch protection and GitHub teams control who can
-  merge. TBD (@npinaeva): enforce two-factor authentication for the
-  organization.
+- **Repository access:**
+  - Two-factor authentication is required for every member of the
+    `ovn-kubernetes` GitHub organization.
+  - `master` and all `release-*` branches are protected. Changes land
+    through pull requests that need at least one approval, including a
+    review from a Code Owner, and approvals are dismissed when new commits
+    are pushed. The `DCO` and `Build-PR` status checks must pass. Pushing to
+    these branches is limited to the project administrators and the
+    project's merge bot, which is a GitHub App.
+  - Write access is tiered into Members, Area Maintainers and Maintainers,
+    each backed by a GitHub team, as defined in the governance.
 
 ### Communication channels
 
