@@ -395,6 +395,9 @@ mode.
 - [Open vSwitch](https://www.openvswitch.org/) and [OVN](https://www.ovn.org/)
   (Linux Foundation): the data plane and SDN control plane that
   OVN-Kubernetes is built on.
+- [FRRouting (FRR)](https://frrouting.org/) (Linux Foundation): the routing
+  suite used for the BGP and EVPN features, configured through FRR-k8s.
+  OVN-Kubernetes is a consumer of FRR.
 - [Multus](https://github.com/k8snetworkplumbingwg/multus-cni) and
   [MultiNetworkPolicy](https://github.com/k8snetworkplumbingwg/multi-networkpolicy)
   (Kubernetes Network Plumbing Working Group): attaching pods to secondary
