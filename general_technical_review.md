@@ -1100,9 +1100,9 @@ are enabled through Helm values, see
 
 #### Please provide a link to the project's cloud native [security self assessment](https://security-assessments.openssf.org/self-assessment/getting-started-self-assessment/).
 
-TBD (@tssurya) — A formal cloud native security self-assessment
-has not yet been completed. This is a prerequisite for the
-incubation application and will be prepared.
+The OVN-Kubernetes security self-assessment, following the OpenSSF
+self-assessment template, is in
+[security_self_assessment.md](security_self_assessment.md).
 
 #### Please review the [Cloud Native Security Tenets](https://github.com/cncf/contribute-site/blob/main/docs/community/tags/security-and-compliance/publications/secure-defaults-cloud-native-8.md) from TAG Security.
 
