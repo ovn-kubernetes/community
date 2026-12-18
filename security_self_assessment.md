@@ -28,7 +28,7 @@ This self-assessment follows the
 | Software | <https://github.com/ovn-kubernetes/ovn-kubernetes> |
 | Security Provider | No. OVN-Kubernetes is a Kubernetes network plugin. It enforces network security policy, but its primary function is cluster networking. |
 | Languages | Go (primary), shell scripts for container entrypoints, Python for test tooling |
-| SBOM | Not yet published. TBD (@npinaeva): SBOM generation for container images and release artifacts. Go dependencies are pinned in [`go.mod`](https://github.com/ovn-kubernetes/ovn-kubernetes/blob/v1.4.0/go-controller/go.mod) and vendored, and their licenses are listed in [`LICENSES/`](https://github.com/ovn-kubernetes/ovn-kubernetes/tree/v1.4.0/LICENSES). |
+| SBOM | Container images built from `master`, and from releases cut after v1.4.0, have an SPDX SBOM attached as an attestation (see [Development pipeline](#development-pipeline)). Go dependencies are pinned in [`go.mod`](https://github.com/ovn-kubernetes/ovn-kubernetes/blob/v1.4.0/go-controller/go.mod) and vendored, and their licenses are listed in [`LICENSES/`](https://github.com/ovn-kubernetes/ovn-kubernetes/tree/v1.4.0/LICENSES). |
 
 ### Security links
 
@@ -76,7 +76,7 @@ Defined Networks, EgressIP and EgressFirewall.
 | **`ovnkube-identity`** | Approves per-node certificate requests and runs validating admission webhooks that restrict what nodes can write. | Its own service account. Webhook served over TLS. Runs on control-plane nodes without added capabilities. |
 | **`ovnkube-node`** (one per node) | Runs the node's local OVN stack (NB and SB databases, `ovn-northd`, `ovn-controller`), the `ovnkube-controller` that programs OVN from Kubernetes objects, and the CNI server. | Authenticates with a **per-node certificate**, and admission webhooks limit it to its own node's objects. Its OVN databases listen **only on local unix sockets**, so they cannot be reached from other nodes. Containers add only the capabilities they need (see [Security functions](#security-functions-and-features)). |
 | **CNI plugin** (`ovn-k8s-cni-overlay`, on each host) | Invoked by the kubelet for pod network setup. Passes requests to the CNI server in `ovnkube-node` over a local unix socket. | Runs on the host, invoked only by the kubelet and container runtime. |
-| **Open vSwitch** (on each node) | Data plane: switches and filters packets according to OpenFlow rules programmed by `ovn-controller`. | Usually managed by the host, or run by the optional `ovs-node` DaemonSet. Reached through local sockets on the node. |
+| **Open vSwitch** (on each node) | Data plane: switches and filters packets according to OpenFlow rules programmed by `ovn-controller`. | Usually managed by the host, or run by the optional `ovs-node` DaemonSet, which is privileged. Reached through local sockets on the node. |
 | **Workloads** (pods and VMs) | Send and receive traffic. | Network policy, User Defined Network isolation and OVN port security (anti-spoofing of MAC and IP) are enforced in the data plane. Workloads have no access to the OVN databases or OVS. |
 
 The main isolation boundaries are:
@@ -140,7 +140,8 @@ The main isolation boundaries are:
   specified by Kubernetes NetworkPolicy, AdminNetworkPolicy and
   BaselineAdminNetworkPolicy, and MultiNetworkPolicy on secondary networks.
 - **Tenant isolation:** workloads on different User Defined Networks cannot
-  reach each other unless connected explicitly (for example with
+  reach each other unless an administrator relaxes this explicitly (see
+  [Security relevant](#security-relevant) settings and
   ClusterNetworkConnect).
 - **Anti-spoofing:** a workload cannot send traffic with a MAC or IP address
   that was not assigned to it.
@@ -218,12 +219,16 @@ modeling.
 | **Unprivileged mode** (`unprivilegedMode`) | Disabled | By default the `ovnkube-controller` container is privileged because it configures pod interfaces on the host. In unprivileged mode it runs with only `NET_ADMIN`, without the host PID namespace, and the CNI plugin performs interface setup on the host. Other `ovnkube-node` containers add only `NET_ADMIN` or `SYS_NICE` in either mode. |
 | **IPsec** (`enableIpsec`) | Disabled | Encrypts traffic between nodes. Requires the privileged `ovn-ipsec` DaemonSet. |
 | **Metrics and profiling endpoints** | pprof enabled, served on the node IP | The metrics ports (9410 on nodes, 9411 on the cluster manager) serve Prometheus metrics and Go `pprof` profiles over plain HTTP unless TLS is configured (`--node-server-cert`, `--node-server-privkey`). Operators should restrict access to these ports, or bind them to a specific address with `global.metricsIp`. |
-| **TLS settings** | Go defaults | The identity webhook and metrics servers accept `--tls-min-version` and `--tls-cipher-suites`. |
+| **TLS settings** | TLS 1.2 minimum | The identity webhook and metrics servers accept `--tls-min-version` and `--tls-cipher-suites`. |
+| **Isolation between advertised networks** (`advertisedUDNIsolationMode`) | `strict` | User Defined Networks advertised over BGP stay isolated from each other. `loose` allows traffic between them when the provider network routes it back into the cluster. |
+| **Default-network access to primary UDN pods** (`k8s.ovn.org/open-default-ports`) | Not set | Pods on a primary User Defined Network do not accept default-network traffic. This pod annotation opens specific ports, for example for health probes. |
+| **Port security without IPAM** | MAC only | On a secondary network defined without subnets, OVN-Kubernetes does not manage pod IPs, so only MAC spoofing is prevented. |
+| **ICMP and NetworkPolicy** (`allowICMPNetworkPolicy`) | Disabled | ICMP is subject to NetworkPolicy like any other traffic. When enabled, ICMP and ICMPv6 bypass default-deny rules. |
 | **EgressIP health check TLS** (`enableSsl`) | Disabled | The gRPC health check between the cluster manager and nodes is plaintext unless enabled. Certificates are provisioned by the administrator. |
 | **IPv6 forwarding on older kernels** (`disable-forwarding`) | Disabled | On kernels without per-interface IPv6 forwarding, global IPv6 forwarding is needed. This option blocks forwarding on other interfaces with ip6tables. |
 | **Node certificate lifetime** (`cert-duration`) | 10 minutes | Short-lived node credentials limit exposure if a certificate is stolen. |
 | **ACL logging** | Off | Enabled per namespace with the `k8s.ovn.org/acl-logging` annotation. Logs allowed and denied connections for network policies, with rate limiting. |
-| **Admin webhook certificate** | Generated by the Helm chart | The `ovnkube-identity` webhook serving certificate is a self-signed certificate created at install time. |
+| **Identity webhook certificate** | Generated by the Helm chart | The `ovnkube-identity` webhook serving certificate is signed by a CA that the chart generates at install time. |
 
 ## Project compliance
 
@@ -287,14 +292,27 @@ configured and used within the organization's infrastructure.
   - Go dependencies are pinned and vendored, and CI verifies the vendor tree.
   - GitHub Dependabot scans dependencies for known vulnerabilities and
     opens pull requests for vulnerable ones. Maintainers apply the fixes.
+  - GitHub code scanning with CodeQL analyzes the Go code, the Python
+    scripts and the GitHub Actions workflows. Maintainers triage the alerts.
   - License headers and third-party license files are checked in CI, and
     FOSSA scans licenses.
 - **Container images:** built by GitHub Actions from the repository and
-  published to the GitHub Container Registry. Images are not yet signed, and
-  SBOMs and provenance attestations are not yet published. TBD (@npinaeva).
-- **Repository access:** branch protection and GitHub teams control who can
-  merge. TBD (@npinaeva): enforce two-factor authentication for the
-  organization.
+  published to the GitHub Container Registry. Images built from `master`, and
+  from releases cut after v1.4.0, carry two attestations stored next to the
+  image: an SBOM in SPDX format, and SLSA provenance that records the source
+  commit and the workflow run that built the image. The attestations are not
+  cryptographically signed yet.
+- **Repository access:**
+  - Two-factor authentication is required for every member of the
+    `ovn-kubernetes` GitHub organization.
+  - `master` and all `release-*` branches are protected. Changes land
+    through pull requests that need at least one approval, including a
+    review from a Code Owner, and approvals are dismissed when new commits
+    are pushed. The `DCO` and `Build-PR` status checks must pass. Pushing to
+    these branches is limited to the project administrators and the
+    project's merge bot, which is a GitHub App.
+  - Write access is tiered into Members, Area Maintainers and Maintainers,
+    each backed by a GitHub team, as defined in the governance.
 
 ### Communication channels
 
@@ -489,10 +507,9 @@ Dependabot pull request.
 ### OpenSSF Best Practices
 
 The project is registered as
-[project 10385](https://www.bestpractices.dev/projects/10385) and meets 99%
-of the passing-level criteria. TBD (@npinaeva): complete the remaining
-criteria. One of them is that the project website should send security
-headers (for example `X-Content-Type-Options: nosniff`).
+[project 10385](https://www.bestpractices.dev/projects/10385). Its current
+status is shown by the OpenSSF Best Practices badge in the project
+[README](https://github.com/ovn-kubernetes/ovn-kubernetes#readme).
 
 ### Case studies
 

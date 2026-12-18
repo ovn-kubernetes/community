@@ -528,7 +528,9 @@ graphical UI. Users interact entirely through:
    - **Vulnerability handling:** Vulnerabilities are reported
      privately through GitHub, with a target response time of
      48 hours (see [SECURITY.md][security-md]). Dependabot scans
-     dependencies for known vulnerabilities.
+     dependencies for known vulnerabilities and opens pull requests
+     that update the vulnerable ones, and GitHub code scanning
+     (CodeQL) analyzes the source code.
 5. **Observable by design:** OVN-Kubernetes can tag the OVN flows
    it programs so that sampled packets carry metadata pointing back
    to the Kubernetes object that matched them, such as a
@@ -1174,8 +1176,47 @@ self-assessment template, is in
 
 ##### How do you recommend users alter security defaults in order to "loosen" the security of the project? Please link to any documentation the project has written concerning these use cases.
 
-TBD (@npinaeva) — Documentation for security hardening and
-relaxation guidance is an area for improvement.
+OVN-Kubernetes ships with the stricter setting as the default for
+each of the options below. Relaxing one is an explicit configuration
+change, and the project recommends it only for the use case named.
+
+- **Node identity:** Enabled by default. Disabling it
+  (`enableOvnKubeIdentity: false`) makes every `ovnkube-node` use a
+  shared service account, so one compromised node can modify the
+  objects of other nodes. Recommended only for development clusters.
+  See [Node Identity][ni-doc].
+- **Isolation between advertised networks:** User defined networks
+  advertised over BGP stay isolated from each other by default
+  (`advertisedUDNIsolationMode: strict`). `loose` allows traffic
+  between them when the provider network routes it back into the
+  cluster, for environments where that routing is controlled outside
+  the cluster. See [Route Advertisements][ra-doc].
+- **Reaching a primary UDN pod from the default network:** Pods on a
+  primary user defined network do not accept default-network traffic.
+  The pod annotation `k8s.ovn.org/open-default-ports` opens specific
+  ports, for example for health probes. See
+  [User Defined Networks][udn-doc].
+- **Connecting isolated networks:** User defined networks are isolated
+  from each other. A cluster administrator can connect selected
+  networks with a `ClusterNetworkConnect` object, for full pod-to-pod
+  access or for services only. See
+  [ClusterNetworkConnect][cnc-doc].
+- **Port security without IPAM:** OVN port security prevents MAC and
+  IP spoofing. On a secondary network defined without subnets,
+  OVN-Kubernetes does not manage pod IPs, so only MAC spoofing is
+  prevented. See [Multi-homing][mh-doc].
+- **ICMP and NetworkPolicy:** By default ICMP is subject to
+  NetworkPolicy like any other traffic. `allowICMPNetworkPolicy: true`
+  lets ICMP and ICMPv6 bypass default-deny rules, for clusters that
+  rely on ICMP for path MTU discovery or diagnostics.
+- **TLS settings:** The metrics server and the identity webhook
+  default to TLS 1.2 as the minimum version. `--tls-min-version` and
+  `--tls-cipher-suites` can lower it for clients that need it.
+
+Each option is documented where it belongs: the feature-specific
+ones in their feature pages linked above, and the ICMP and TLS
+options in the [Helm chart values][helm-values] and the command-line
+help of the components.
 
 #### Security Hygiene
 
@@ -1184,9 +1225,15 @@ relaxation guidance is an area for improvement.
 - **Dependency management:** All Go dependencies are pinned in
   `go.mod`/`go.sum` and vendored, and CI verifies the vendor tree.
   [Dependabot](https://docs.github.com/en/code-security/dependabot)
-  scans the dependencies against the GitHub Advisory Database and
-  raises alerts. Maintainers then apply the fixes. There is no
-  automatic dependency-update configuration.
+  scans the dependencies against the GitHub Advisory Database, raises
+  alerts and opens pull requests that update the vulnerable ones.
+  Maintainers review these pull requests or apply the fix in their
+  own.
+- **Code scanning:** GitHub code scanning with
+  [CodeQL](https://docs.github.com/en/code-security/code-scanning)
+  analyzes the Go code, the Python scripts and the GitHub Actions
+  workflows. Findings are raised as alerts in the repository's
+  security tab, where maintainers triage them.
 - **CI/CD pipeline:** Every PR runs unit tests, linting
   (`make lint`), and end-to-end tests on Kind clusters. Multiple
   CI jobs cover different configurations (shared gateway, local
@@ -1260,16 +1307,33 @@ bootstrap and rotation design.
   unit tests, linting, and E2E tests.
 - **DCO enforcement:** All commits require Developer Certificate
   of Origin sign-off.
-- **Dependabot:** Automated vulnerability scanning of dependencies.
-  Fixes are applied by maintainers.
-- **Container images:** Published to public registries.
-  TBD (@npinaeva) — SBOM generation and SLSA provenance attestation
-  are areas for improvement.
+- **Dependabot:** Automated vulnerability scanning of dependencies,
+  with pull requests opened for the vulnerable ones. Maintainers
+  review and merge the fixes.
+- **Code scanning:** CodeQL static analysis of the Go code, Python
+  scripts and GitHub Actions workflows, with findings tracked as
+  code scanning alerts.
+- **Container images:** Built and published to the GitHub Container
+  Registry by a [GitHub Actions workflow][image-workflow] on every
+  push to `master` and the release branches. Images built from
+  `master`, and from releases cut after v1.4.0, carry two
+  attestations generated by BuildKit and stored next to the image:
+  - an **SBOM** in SPDX format, listing the OS packages (including
+    OVN and Open vSwitch) and the Go modules of every binary in the
+    image;
+  - **SLSA provenance**, recording the source repository and commit,
+    the build parameters and the workflow run that built the image.
+
+  Both can be read with
+  `docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`
+  (or `.Provenance`). The attestations are not cryptographically
+  signed yet. Signing them is a planned improvement.
 - **Code review:** All changes require peer review before merging.
   AI-generated contributions must be disclosed per the
   [AI Guidelines][ai-guide].
 
 [ai-guide]: https://github.com/ovn-kubernetes/ovn-kubernetes/blob/v1.4.0/CONTRIBUTING.md#ai-guidelines
+[image-workflow]: https://github.com/ovn-kubernetes/ovn-kubernetes/blob/master/.github/workflows/docker.yml
 
 ## Day 1 - Installation and Deployment Phase
 
@@ -1422,7 +1486,7 @@ used.
   [Release Guide][rel-doc]).
 - **Dependency tracking:** Each release updates the Kubernetes
   client libraries and the other dependencies. Between releases, maintainers update dependencies
-  as needed, and Dependabot alerts flag vulnerable ones.
+  as needed, and Dependabot opens pull requests for vulnerable ones.
 - **Pinned Kubernetes version per release:** Each release supports
   and tests one pinned Kubernetes version. CI on each branch runs
   every pull request on Kind clusters against that version
@@ -1933,8 +1997,9 @@ for the full list):
   bundles specific versions in its container images.
 - **Kubernetes client libraries:** Updated to track supported
   Kubernetes versions.
-- **Security patches:** Dependabot alerts flag dependencies with
-  known vulnerabilities. Maintainers update them, and backport the
+- **Security patches:** Dependabot opens pull requests for
+  dependencies with known vulnerabilities. Maintainers merge them or
+  apply the update themselves, and backport the
   fixes to supported releases, following the
   [security policy][security-md].
 
@@ -1951,16 +2016,26 @@ for the full list):
   license headers on source files, and the README shows the
   project's FOSSA license scan status.
 - **Vulnerability scanning:** GitHub Dependabot scans the Go module
-  graph against the GitHub Advisory Database.
-- **SBOM generation:** TBD (@npinaeva) — SBOM generation for
-  container images and release artifacts is not in place yet. It is
-  tracked together with the
+  graph against the GitHub Advisory Database and opens a pull request
+  for each vulnerable dependency.
+- **Code scanning:** GitHub code scanning with CodeQL analyzes the
+  project's own Go code, Python scripts and GitHub Actions workflows.
+- **SBOM generation:** Images built from `master`, and from releases
+  cut after v1.4.0, have an SPDX SBOM attached as an attestation. It
+  is generated at build time from the final image, so it covers the
+  OS packages as well as the Go modules compiled into each binary.
+  See the
   [secure supply chain item](#describe-how-the-project-is-following-and-implementing-secure-software-supply-chain-best-practices)
   in Day 0 Security.
+- **Tracking:** Dependabot and code scanning findings are tracked as
+  alerts in the repository's security tab, visible to maintainers.
+  Each fix is a pull request, opened by Dependabot or by a
+  maintainer, that goes through normal review and CI.
 
 #### Describe how the project implements changes based on source composition analysis (SCA) and the timescale.
 
-Maintainers triage Dependabot alerts. Vulnerable dependencies are
+Maintainers triage Dependabot alerts and the pull requests it opens.
+Vulnerable dependencies are
 updated in a pull request on master and backported to supported
 release branches (with the `needs-backport` label). Maintainers
 cut a patch release immediately when a fix needs to reach users
@@ -2067,8 +2142,12 @@ the module graph.
 - **OS packages:** OS packages installed in the images, including
   OVN and OVS, carry their own license files as installed by the
   Fedora or Ubuntu package manager.
-- **Not yet:** The images do not yet ship a machine-readable SBOM
-  (see the supply chain answer in Day 0 Security).
+- **Machine-readable inventory:** Images built from `master`, and
+  from releases cut after v1.4.0, also have an SPDX SBOM attached,
+  which lists these components with their versions (see the supply
+  chain answer in Day 0 Security). The SBOM does not carry license
+  information for most Go modules, so the `LICENSES/` directory
+  shipped in the image remains the source for those.
 
 ### Security
 
@@ -2076,13 +2155,28 @@ the module graph.
 
 ##### How is the project executing access control?
 
-- **Kubernetes RBAC:** Dedicated service accounts and ClusterRoles
-  with minimal permissions for each OVN-Kubernetes component.
-- **Node Identity:** Per-node client certificates with validating
-  admission webhook restricting write access to node-local
-  resources. See [Node Identity][ni-doc].
-- **OVN port security:** Anti-spoofing rules (MAC and IP) enabled
-  by default on all OVN logical switch ports.
+Access control within a running cluster (Kubernetes RBAC, node
+identity) is described under
+[Identity and Access Management](#describe-how-the-project-implements-identity-and-access-management).
+Access to the code base is controlled as follows:
+
+- **Two-factor authentication:** Required for every member of the
+  `ovn-kubernetes` GitHub organization.
+- **Branch protection:** `master` and all `release-*` branches are
+  protected:
+  - changes land through pull requests that need at least one
+    approval, including a review from a Code Owner of the files
+    changed. Approvals are dismissed when new commits are pushed;
+  - the `DCO` and `Build-PR` status checks must pass before merging;
+  - pushing to these branches, and creating branches that match
+    them, is limited to the project administrators and the project's
+    merge bot, which is a GitHub App.
+- **Tiered write access:** The [Governance][gov] document defines
+  Members, Area Maintainers (scoped to their area by `CODEOWNERS`)
+  and Maintainers, each backed by a GitHub team.
+- **Automation:** Merging and reviewer assignment run through a
+  GitHub App with its own credentials rather than a personal access
+  token.
 
 #### Cloud Native Threat Modeling
 
