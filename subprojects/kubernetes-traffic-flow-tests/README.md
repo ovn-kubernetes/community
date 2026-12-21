@@ -27,11 +27,9 @@ dpu-simulator subproject also uses it to validate DPU offload.
 
 ## Maturity: Experimental
 
-It meets the Experimental requirements except third-party licenses.
+It meets the Experimental requirements.
 
 **TODO to move to Incubating:**
-- Replace `paramiko` (LGPL-2.1), or get a CNCF license exception for it
-  (see the [licensing requirements](../README.md#licensing)).
 - Add a `SECURITY.md` that routes reports to the OVN-Kubernetes security
   process.
 - Add architecture documentation.
@@ -41,7 +39,7 @@ It meets the Experimental requirements except third-party licenses.
 |-------------|--------|
 | Within the [subproject scope](../README.md#scope) | ✅ |
 | Active maintainer or contributor (180 days) | ✅ |
-| [Licensing requirements](../README.md#licensing) (Apache 2.0, DCO, third-party licenses) | ⚠️ The runtime dependency `paramiko` is LGPL-2.1, which is not on the CNCF allowlist |
+| [Licensing requirements](../README.md#licensing) (Apache 2.0, DCO, third-party licenses) | ✅ |
 | CNCF Code of Conduct | ✅ |
 | README, CONTRIBUTING, MAINTAINERS.md with affiliations | ✅ |
 | Used by OVN-Kubernetes or an organization | ✅ OVN-Kubernetes CI, Red Hat (DPU Operator) |
