@@ -1,5 +1,5 @@
 # community
-OVN-Kubernetes org governance and CNCF material
+Community aspects and CNCF material of the OVN-Kubernetes organization
 
 ## Contents
 
