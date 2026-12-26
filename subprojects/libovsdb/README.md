@@ -3,7 +3,7 @@
 - **Repository:** https://github.com/ovn-kubernetes/libovsdb
 - **Maturity:** Experimental (see [maturity requirements](../maturity_requirements.md))
 - **Joined:** Legacy lifecycle: moved with OVN-Kubernetes from the `ovn-org` organization (see [legacy subproject lifecycle](../README.md#legacy-subproject-lifecycle))
-- **Maintainers:** [MAINTAINERS](https://github.com/ovn-kubernetes/libovsdb/blob/main/MAINTAINERS)
+- **Maintainers:** [MAINTAINERS.md](https://github.com/ovn-kubernetes/libovsdb/blob/main/MAINTAINERS.md)
 - **Governance:** [GOVERNANCE.md](https://github.com/ovn-kubernetes/libovsdb/blob/main/GOVERNANCE.md),
   which follows the OVN-Kubernetes governance
 
@@ -43,11 +43,9 @@ and NVIDIA's DOCA Platform), so it can move straight to Graduated.
 **TODO to move to Graduated:**
 - Add SPDX license headers (keeping the original copyright notices)
   and a license header check to CI.
-- List maintainer affiliations in `MAINTAINERS`, with maintainers from at
-  least two organizations.
 - Add a `SECURITY.md` that routes reports to the OVN-Kubernetes security
   process.
-- Make GitHub permissions match `MAINTAINERS` (`russellb` has write access
+- Make GitHub permissions match `MAINTAINERS.md` (`russellb` has write access
   but is not listed).
 - Add architecture documentation.
 - Document the release process.
@@ -62,7 +60,7 @@ and NVIDIA's DOCA Platform), so it can move straight to Graduated.
 | Active maintainer or contributor (180 days) | ✅ |
 | [Licensing requirements](../README.md#licensing) (Apache 2.0, DCO, third-party licenses) | ✅ |
 | CNCF Code of Conduct | ✅ |
-| README, CONTRIBUTING, MAINTAINERS.md with affiliations | ⚠️ `MAINTAINERS` does not list affiliations |
+| README, CONTRIBUTING, MAINTAINERS.md with affiliations | ✅ |
 | Used by OVN-Kubernetes or an organization | ✅ Go dependency of OVN-Kubernetes |
 | 2+ active maintainers (180 days) | ✅ |
 | 3+ merged pull requests (12 months) | ✅ |
@@ -71,9 +69,9 @@ and NVIDIA's DOCA Platform), so it can move straight to Graduated.
 | Usage and architecture documentation | ⚠️ Usage and API documentation, but no architecture documentation |
 | Documented user-facing interfaces (API, CLI, configuration) | ✅ [API documentation](https://github.com/ovn-kubernetes/libovsdb/blob/main/docs/api.md) and Go package documentation |
 | SECURITY.md routing to OVN-Kubernetes | ❌ No `SECURITY.md` |
-| GitHub permissions match maintainers | ⚠️ `russellb` has write access but is not listed in `MAINTAINERS` |
+| GitHub permissions match maintainers | ⚠️ `russellb` has write access but is not listed in `MAINTAINERS.md` |
 | Adopted by 3+ organizations | ✅ Kube-OVN, Antrea, Submariner, SR-IOV Network Operator, NVIDIA DOCA Platform |
-| Maintainers from 2+ organizations | ⚠️ Affiliations not listed yet |
+| Maintainers from 2+ organizations | ✅ Red Hat and NVIDIA |
 | Versioned releases, documented release process, regular releases | ⚠️ Versioned releases (v0.7.0 to v0.9.1 since 2024), no documented release process |
 | Documented feature or API lifecycle | ❌ |
 | Documented upgrade process and backwards compatibility rules | ❌ |
